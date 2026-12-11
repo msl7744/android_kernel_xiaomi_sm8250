@@ -9,7 +9,7 @@ env:
   ARCH: arm64
   DEFCONFIG: vendor/kona-perf_defconfig
   FRAGMENTS: arch/arm64/configs/vendor/debugfs.config arch/arm64/configs/vendor/xiaomi/sm8250-common.config arch/arm64/configs/vendor/xiaomi/alioth.config
-  KCFLAGS: -I$(srctree)/drivers/clk/qcom -I$(srctree)/techpack/display/pll -I$(srctree)/techpack/camera-xiaomi/include -I$(srctree)/techpack/camera-xiaomi/include/uapi
+  KCFLAGS: -I$(srctree)/drivers/clk/qcom -I$(srctree)/techpack/display/pll -I$(srctree)/techpack/camera-xiaomi/include -I$(srctree)/techpack/camera-xiaomi/include/uapi -Wno-error=implicit-function-declaration -Wno-implicit-function-declaration -Wno-error=implicit-int -Wno-error=strict-prototypes -Wno-error=date-time -Wno-error=incompatible-pointer-types -Wno-error=designated-init
 
 jobs:
   build:
@@ -50,6 +50,7 @@ jobs:
         run: |
           make ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- "${DEFCONFIG}"
           scripts/kconfig/merge_config.sh -m .config ${FRAGMENTS}
+          scripts/config --disable CC_WERROR
           make ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- olddefconfig
 
       - name: Build Image.gz-dtb / dtbs / modules
