@@ -2,44 +2,42 @@ name: Build alioth Kernel
 on:
   push:
     branches: [ "lineage-24.0" ]
-  workflow_dispatch:  # ✅ 网页上可以手动点按钮编译，非常重要
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: 拉取内核源码
+      - name: Checkout with submodule
         uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 0
 
-      - name: 安装编译依赖
+      - name: Install apt deps
         run: |
           sudo apt update
           sudo apt install -y bc bison flex libssl-dev libelf-dev make git zip cpio
 
-      - name: 生成alioth配置
-        run: make ARCH=arm64 LLVM=1 alioth_defconfig
-
-      - name: 编译内核 Image.gz‑dtb + dtbs + 模块
+      - name: Download Prebuilt Clang
         run: |
-          make ARCH=arm64 LLVM=1 -j$(nproc) Image.gz-dtb dtbs modules
+          git clone --depth=1 https://github.com/kdrag0n/proton-clang.git prebuilt/clang
+          echo "PATH=$PWD/prebuilt/clang/bin:$PATH" >> $GITHUB_ENV
 
-      - name: 收集编译产物
+      - name: Make msm-perf_defconfig
+        run: make ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- msm-perf_defconfig
+
+      - name: Build Image.gz-dtb dtbs modules
+        run: make ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- -j$(nproc) Image.gz-dtb dtbs modules
+
+      - name: Pack artifact
         run: |
           mkdir -p output
-          # 内核主镜像
           cp arch/arm64/boot/Image.gz-dtb output/
-          # dtbo设备树碎片
-          cp arch/arm64/boot/dts/qcom/*.dtbo output/
-          # 内核ko驱动模块（包含ir驱动）
-          make ARCH=arm64 LLVM=1 modules_install INSTALL_MOD_PATH=./mods
-          cd mods && zip -r ../output/modules.zip *
+          zip -j alioth-kernel.zip output/Image.gz-dtb
 
-          # 打包全部产物
-          cd output
-          zip -r alioth-kernel-out.zip *
-
-      - name: 上传编译结果
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: alioth-kernel-build
-          path: output/alioth-kernel-out.zip
+          name: alioth-kernel
+          path: alioth-kernel.zip
