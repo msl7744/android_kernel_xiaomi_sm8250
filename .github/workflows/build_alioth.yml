@@ -9,7 +9,7 @@ env:
   DEFCONFIG: vendor/kona-perf_defconfig
   FRAGMENTS: arch/arm64/configs/vendor/debugfs.config arch/arm64/configs/vendor/xiaomi/sm8250-common.config arch/arm64/configs/vendor/xiaomi/alioth.config
   KCFLAGS: -Idrivers/clk/qcom -Itechpack/display/pll -Itechpack/camera-xiaomi/include -Itechpack/camera-xiaomi/include/uapi -Itechpack/camera-xiaomi/drivers/cam_req_mgr -Itechpack/camera-xiaomi/drivers/cam_utils -Itechpack/camera-xiaomi/drivers/cam_core -Itechpack/camera-xiaomi/drivers/cam_sync -Itechpack/camera-xiaomi/drivers/cam_smmu -Itechpack/camera-xiaomi/drivers/cam_cpas/include -Itechpack/camera-xiaomi/drivers/cam_cdm -Itechpack/camera-xiaomi/drivers/cam_isp -Itechpack/camera-xiaomi/drivers/cam_icp -Itechpack/camera-xiaomi/drivers/cam_jpeg -Itechpack/camera-xiaomi/drivers/cam_fd -Itechpack/camera-xiaomi/drivers/cam_lrme -Itechpack/camera-xiaomi/drivers/cam_cust -Itechpack/camera-xiaomi/drivers/cam_sensor_module -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_res_mgr -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_sensor_utils -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_cci -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_sensor_io -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_csiphy -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_actuator -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_sensor -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_eeprom -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_ois -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_flash -Wno-error=implicit-function-declaration -Wno-implicit-function-declaration -Wno-error=implicit-int -Wno-error=strict-prototypes -Wno-error=date-time -Wno-error=incompatible-pointer-types
-  LINKFLAGS: -Wl,--allow-multiple-definition
+  LINKFLAGS: --allow-multiple-definition
 
 jobs:
   build:
@@ -42,14 +42,23 @@ jobs:
         run: |
           mkdir -p prebuilt/clang
           curl -fSL --retry 3 -o clang.tar.gz https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/master/clang-r522817.tar.gz
-          tar -xzf clang.tar.gz -C prebuilt/clang --strip-components=1
+          tar -xzf clang.tar.gz -C prebuilt/clang
+          CLANG_BIN="$(find prebuilt/clang -type f -name clang -path '*/bin/*' | head -n1 | xargs dirname)"
+          echo "Discovered clang bin: $CLANG_BIN"
+          mkdir -p prebuilt/clang/bin
+          ln -sf "$CLANG_BIN/"* prebuilt/clang/bin/ 2>/dev/null || true
           echo "$PWD/prebuilt/clang/bin" >> "$GITHUB_PATH"
           export PATH="$PWD/prebuilt/clang/bin:$PATH"
           clang --version
 
       - name: Add cached clang to PATH
         if: steps.clang-cache.outputs.cache-hit == 'true'
-        run: echo "$PWD/prebuilt/clang/bin" >> "$GITHUB_PATH"
+        run: |
+          CLANG_BIN="$(find prebuilt/clang -type f -name clang -path '*/bin/*' | head -n1 | xargs dirname)"
+          echo "Discovered clang bin: $CLANG_BIN"
+          mkdir -p prebuilt/clang/bin
+          ln -sf "$CLANG_BIN/"* prebuilt/clang/bin/ 2>/dev/null || true
+          echo "$PWD/prebuilt/clang/bin" >> "$GITHUB_PATH"
 
       - name: Generate .config
         run: |
