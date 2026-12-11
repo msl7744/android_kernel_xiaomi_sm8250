@@ -1,0 +1,45 @@
+name: Build alioth Kernel
+on:
+  push:
+    branches: [ "lineage-24.0" ]
+  workflow_dispatch:  # ✅ 网页上可以手动点按钮编译，非常重要
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 拉取内核源码
+        uses: actions/checkout@v4
+
+      - name: 安装编译依赖
+        run: |
+          sudo apt update
+          sudo apt install -y bc bison flex libssl-dev libelf-dev make git zip cpio
+
+      - name: 生成alioth配置
+        run: make ARCH=arm64 LLVM=1 alioth_defconfig
+
+      - name: 编译内核 Image.gz‑dtb + dtbs + 模块
+        run: |
+          make ARCH=arm64 LLVM=1 -j$(nproc) Image.gz-dtb dtbs modules
+
+      - name: 收集编译产物
+        run: |
+          mkdir -p output
+          # 内核主镜像
+          cp arch/arm64/boot/Image.gz-dtb output/
+          # dtbo设备树碎片
+          cp arch/arm64/boot/dts/qcom/*.dtbo output/
+          # 内核ko驱动模块（包含ir驱动）
+          make ARCH=arm64 LLVM=1 modules_install INSTALL_MOD_PATH=./mods
+          cd mods && zip -r ../output/modules.zip *
+
+          # 打包全部产物
+          cd output
+          zip -r alioth-kernel-out.zip *
+
+      - name: 上传编译结果
+        uses: actions/upload-artifact@v4
+        with:
+          name: alioth-kernel-build
+          path: output/alioth-kernel-out.zip
