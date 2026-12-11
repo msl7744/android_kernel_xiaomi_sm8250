@@ -7,7 +7,7 @@ on:
 
 env:
   ARCH: arm64
-  DEFCONFIG: kona-perf_defconfig
+  DEFCONFIG: vendor/kona-perf_defconfig
   FRAGMENTS: arch/arm64/configs/vendor/debugfs.config arch/arm64/configs/vendor/xiaomi/sm8250-common.config arch/arm64/configs/vendor/xiaomi/alioth.config
 
 jobs:
@@ -25,13 +25,25 @@ jobs:
           sudo apt update
           sudo apt install -y bc bison flex libssl-dev libelf-dev libncurses-dev make git zip cpio python3 perl gcc-aarch64-linux-gnu
 
+      - name: Cache prebuilt clang
+        id: clang-cache
+        uses: actions/cache@v4
+        with:
+          path: prebuilt/clang
+          key: clang-r522817
+
       - name: Download AOSP prebuilt clang r522817
+        if: steps.clang-cache.outputs.cache-hit != 'true'
         run: |
           mkdir -p prebuilt/clang
           curl -fSL --retry 3 -o clang.tar.gz https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/master/clang-r522817.tar.gz
           tar -xzf clang.tar.gz -C prebuilt/clang --strip-components=1
           echo "$PWD/prebuilt/clang/bin" >> "$GITHUB_PATH"
           clang --version
+
+      - name: Add cached clang to PATH
+        if: steps.clang-cache.outputs.cache-hit == 'true'
+        run: echo "$PWD/prebuilt/clang/bin" >> "$GITHUB_PATH"
 
       - name: Generate .config
         run: |
