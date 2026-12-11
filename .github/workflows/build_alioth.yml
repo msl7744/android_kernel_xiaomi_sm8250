@@ -1,0 +1,48 @@
+name: Build alioth Kernel
+on:
+  push:
+    branches: [ "lineage-24.0" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Kernel Source
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 0
+
+      - name: Install Dependencies
+        run: |
+          sudo apt update
+          sudo apt install -y bc bison flex libssl-dev libelf-dev make git zip cpio
+
+      - name: Download Clang 16.0.6 (r522817) via ghproxy
+        run: |
+          git clone --depth=1 --branch r522817 https://ghproxy.com/https://github.com/LineageOS/android_prebuilts_clang_host_linux-x86_clang-522817.git prebuilt/clang
+          echo "PATH=$PWD/prebuilt/clang/bin:$PATH" >> $GITHUB_ENV
+          clang --version
+
+      - name: Make msm-perf_defconfig
+        run: |
+          export PATH=$PWD/prebuilt/clang/bin:$PATH
+          make ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- msm-perf_defconfig
+
+      - name: Build Image.gz-dtb dtbs modules
+        run: |
+          export PATH=$PWD/prebuilt/clang/bin:$PATH
+          make ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- -j$(nproc) Image.gz-dtb dtbs modules
+
+      - name: Pack Artifact
+        run: |
+          mkdir -p output
+          cp arch/arm64/boot/Image.gz-dtb output/
+          zip -j alioth-kernel.zip output/*
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: alioth-kernel
+          path: alioth-kernel.zip
