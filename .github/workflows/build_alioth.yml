@@ -1,47 +1,60 @@
 name: Build alioth Kernel
+
 on:
   push:
-    branches: [ "lineage-24.0" ]
+    branches: [ lineage-24.0 ]
   workflow_dispatch:
+
+env:
+  ARCH: arm64
+  DEFCONFIG: kona-perf_defconfig
+  FRAGMENTS: arch/arm64/configs/vendor/debugfs.config arch/arm64/configs/vendor/xiaomi/sm8250-common.config arch/arm64/configs/vendor/xiaomi/alioth.config
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout Kernel Source
+      - name: Checkout kernel source
         uses: actions/checkout@v4
         with:
           submodules: true
           fetch-depth: 0
 
-      - name: Install Dependencies
+      - name: Install build dependencies
         run: |
           sudo apt update
-          sudo apt install -y bc bison flex libssl-dev libelf-dev make git zip cpio
+          sudo apt install -y bc bison flex libssl-dev libelf-dev libncurses-dev make git zip cpio python3 perl gcc-aarch64-linux-gnu
 
-      - name: Download Clang 16.0.6 (r522817) via ghproxy
+      - name: Download AOSP prebuilt clang r522817
         run: |
-          git clone --depth=1 --branch r522817 https://ghproxy.com/https://github.com/LineageOS/android_prebuilts_clang_host_linux-x86_clang-522817.git prebuilt/clang
-          echo "PATH=$PWD/prebuilt/clang/bin:$PATH" >> $GITHUB_ENV
+          mkdir -p prebuilt/clang
+          curl -fSL --retry 3 -o clang.tar.gz https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/master/clang-r522817.tar.gz
+          tar -xzf clang.tar.gz -C prebuilt/clang --strip-components=1
+          echo "$PWD/prebuilt/clang/bin" >> "$GITHUB_PATH"
           clang --version
 
-      - name: Make msm-perf_defconfig
+      - name: Generate .config
         run: |
-          export PATH=$PWD/prebuilt/clang/bin:$PATH
-          make ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- msm-perf_defconfig
+          make ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- "${DEFCONFIG}"
+          scripts/kconfig/merge_config.sh -m .config ${FRAGMENTS}
+          make ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- olddefconfig
 
-      - name: Build Image.gz-dtb dtbs modules
+      - name: Build Image.gz-dtb / dtbs / modules
         run: |
-          export PATH=$PWD/prebuilt/clang/bin:$PATH
-          make ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- -j$(nproc) Image.gz-dtb dtbs modules
+          make ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- -j"$(nproc)" Image.gz-dtb dtbs modules
 
-      - name: Pack Artifact
+      - name: Install modules into output
+        run: |
+          make ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- INSTALL_MOD_PATH=output/modules modules_install
+
+      - name: Pack kernel artifacts
         run: |
           mkdir -p output
           cp arch/arm64/boot/Image.gz-dtb output/
-          zip -j alioth-kernel.zip output/*
+          find arch/arm64/boot/dts -name '*.dtb' -exec cp {} output/ \; || true
+          zip -r alioth-kernel.zip output
 
-      - name: Upload Artifact
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: alioth-kernel
