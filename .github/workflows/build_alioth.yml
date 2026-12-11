@@ -9,6 +9,7 @@ env:
   ARCH: arm64
   DEFCONFIG: vendor/kona-perf_defconfig
   FRAGMENTS: arch/arm64/configs/vendor/debugfs.config arch/arm64/configs/vendor/xiaomi/sm8250-common.config arch/arm64/configs/vendor/xiaomi/alioth.config
+  KCFLAGS: -I$(srctree)/drivers/clk/qcom -I$(srctree)/techpack/display/pll -I$(srctree)/techpack/camera-xiaomi/include -I$(srctree)/techpack/camera-xiaomi/include/uapi
 
 jobs:
   build:
@@ -18,7 +19,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: true
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Install build dependencies
         run: |
