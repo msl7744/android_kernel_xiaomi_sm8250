@@ -35,7 +35,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: prebuilt/clang
-          key: clang-r522817
+          key: clang-r522817-v2
 
       - name: Download AOSP prebuilt clang r522817
         if: steps.clang-cache.outputs.cache-hit != 'true'
@@ -47,25 +47,34 @@ jobs:
           if [ -z "$REAL" ]; then
             REAL="$(find prebuilt/clang -type f -name clang -path '*/bin/*' -printf '%h\n' | head -n1)"
           fi
-          echo "Discovered clang bin: $REAL"
-          ls -l "$REAL" | head -n 20
-          rm -rf prebuilt/clang/bin
-          ln -sfn "$PWD/$REAL" prebuilt/clang/bin
-          echo "$PWD/prebuilt/clang/bin" >> "$GITHUB_PATH"
-          export PATH="$PWD/prebuilt/clang/bin:$PATH"
+          REAL_ABS="$(cd "$REAL" && pwd)"
+          TARGET="$PWD/prebuilt/clang/bin"
+          echo "Discovered clang bin: $REAL_ABS"
+          ls -l "$REAL_ABS" | head -n 20
+          if [ "$REAL_ABS" != "$TARGET" ]; then
+            rm -rf "$TARGET"
+            ln -sfn "$REAL_ABS" "$TARGET"
+          fi
+          echo "$TARGET" >> "$GITHUB_PATH"
+          export PATH="$TARGET:$PATH"
           clang --version
 
       - name: Add cached clang to PATH
         if: steps.clang-cache.outputs.cache-hit == 'true'
         run: |
+          [ -L prebuilt/clang/bin ] && rm -f prebuilt/clang/bin
           REAL="$(find prebuilt/clang -type f -name clang.real -printf '%h\n' | head -n1)"
           if [ -z "$REAL" ]; then
             REAL="$(find prebuilt/clang -type f -name clang -path '*/bin/*' -printf '%h\n' | head -n1)"
           fi
-          echo "Discovered clang bin: $REAL"
-          rm -rf prebuilt/clang/bin
-          ln -sfn "$PWD/$REAL" prebuilt/clang/bin
-          echo "$PWD/prebuilt/clang/bin" >> "$GITHUB_PATH"
+          REAL_ABS="$(cd "$REAL" && pwd)"
+          TARGET="$PWD/prebuilt/clang/bin"
+          echo "Discovered clang bin: $REAL_ABS"
+          if [ "$REAL_ABS" != "$TARGET" ]; then
+            rm -rf "$TARGET"
+            ln -sfn "$REAL_ABS" "$TARGET"
+          fi
+          echo "$TARGET" >> "$GITHUB_PATH"
 
       - name: Generate .config
         run: |
