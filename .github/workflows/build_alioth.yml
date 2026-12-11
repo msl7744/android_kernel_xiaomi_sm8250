@@ -3,14 +3,12 @@ on:
   push:
     branches: [ lineage-24.0 ]
   workflow_dispatch:
- 
 env:
   ARCH: arm64
   DEFCONFIG: vendor/kona-perf_defconfig
   FRAGMENTS: arch/arm64/configs/vendor/debugfs.config arch/arm64/configs/vendor/xiaomi/sm8250-common.config arch/arm64/configs/vendor/xiaomi/alioth.config
   KCFLAGS: -Idrivers/clk/qcom -Itechpack/display/pll -Itechpack/camera-xiaomi/include -Itechpack/camera-xiaomi/include/uapi -Itechpack/camera-xiaomi/drivers/cam_req_mgr -Itechpack/camera-xiaomi/drivers/cam_utils -Itechpack/camera-xiaomi/drivers/cam_core -Itechpack/camera-xiaomi/drivers/cam_sync -Itechpack/camera-xiaomi/drivers/cam_smmu -Itechpack/camera-xiaomi/drivers/cam_cpas/include -Itechpack/camera-xiaomi/drivers/cam_cdm -Itechpack/camera-xiaomi/drivers/cam_isp -Itechpack/camera-xiaomi/drivers/cam_icp -Itechpack/camera-xiaomi/drivers/cam_jpeg -Itechpack/camera-xiaomi/drivers/cam_fd -Itechpack/camera-xiaomi/drivers/cam_lrme -Itechpack/camera-xiaomi/drivers/cam_cust -Itechpack/camera-xiaomi/drivers/cam_sensor_module -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_res_mgr -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_sensor_utils -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_cci -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_sensor_io -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_csiphy -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_actuator -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_sensor -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_eeprom -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_ois -Itechpack/camera-xiaomi/drivers/cam_sensor_module/cam_flash -Wno-error=implicit-function-declaration -Wno-implicit-function-declaration -Wno-error=implicit-int -Wno-error=strict-prototypes -Wno-error=date-time -Wno-error=incompatible-pointer-types
   LINKFLAGS: --allow-multiple-definition
- 
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,23 +18,19 @@ jobs:
         with:
           submodules: true
           fetch-depth: 1
- 
       - name: Install build dependencies
         run: |
           sudo apt update
           sudo apt install -y bc bison flex libssl-dev libelf-dev libncurses-dev make git zip cpio python3 perl gcc-aarch64-linux-gnu
- 
       - name: Relax clang-incompatible Werror flags in Makefile
         run: |
           sed -i '/-Werror=designated-init/d' Makefile
- 
       - name: Cache prebuilt clang
         id: clang-cache
         uses: actions/cache@v4
         with:
           path: prebuilt/clang
           key: clang-r522817-v2
- 
       - name: Download AOSP prebuilt clang r522817
         if: steps.clang-cache.outputs.cache-hit != 'true'
         run: |
@@ -58,7 +52,6 @@ jobs:
           echo "$TARGET" >> "$GITHUB_PATH"
           export PATH="$TARGET:$PATH"
           clang --version
- 
       - name: Add cached clang to PATH
         if: steps.clang-cache.outputs.cache-hit == 'true'
         run: |
@@ -75,7 +68,6 @@ jobs:
             ln -sfn "$REAL_ABS" "$TARGET"
           fi
           echo "$TARGET" >> "$GITHUB_PATH"
- 
       - name: Generate .config
         run: |
           export PATH="$PWD/prebuilt/clang/bin:$PATH"
@@ -91,7 +83,6 @@ jobs:
           make ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- olddefconfig
           echo "=== TRACE-related .config ==="
           grep -E 'CONFIG_(TRACEPOINTS|TRACING|FTRACE|FUNCTION_TRACER|PERF_EVENTS|CFG80211)=?' .config || true
- 
       - name: Build Image.gz-dtb / dtbs / modules
         run: |
           export PATH="$PWD/prebuilt/clang/bin:$PATH"
@@ -108,22 +99,18 @@ jobs:
           echo "=== undefined tracepoint refs remaining ==="
           nm -u built-in.a 2>/dev/null | grep '__tracepoint' | head -n 20 || true
           exit $BUILD_RC
- 
       - name: Install modules into output
         run: |
           export PATH="$PWD/prebuilt/clang/bin:$PATH"
           make ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- INSTALL_MOD_PATH=output/modules modules_install
- 
       - name: Pack kernel artifacts
         run: |
           mkdir -p output
           cp arch/arm64/boot/Image.gz-dtb output/
           find arch/arm64/boot/dts -name '*.dtb' -exec cp {} output/ \; || true
           zip -r alioth-kernel.zip output
- 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: alioth-kernel
           path: alioth-kernel.zip
- 
