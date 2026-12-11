@@ -43,10 +43,14 @@ jobs:
           mkdir -p prebuilt/clang
           curl -fSL --retry 3 -o clang.tar.gz https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/master/clang-r522817.tar.gz
           tar -xzf clang.tar.gz -C prebuilt/clang
-          CLANG_BIN="$(find prebuilt/clang -type f -name clang -path '*/bin/*' | head -n1 | xargs dirname)"
-          echo "Discovered clang bin: $CLANG_BIN"
-          mkdir -p prebuilt/clang/bin
-          ln -sf "$CLANG_BIN/"* prebuilt/clang/bin/ 2>/dev/null || true
+          REAL="$(find prebuilt/clang -type f -name clang.real -printf '%h\n' | head -n1)"
+          if [ -z "$REAL" ]; then
+            REAL="$(find prebuilt/clang -type f -name clang -path '*/bin/*' -printf '%h\n' | head -n1)"
+          fi
+          echo "Discovered clang bin: $REAL"
+          ls -l "$REAL" | head -n 20
+          rm -rf prebuilt/clang/bin
+          ln -sfn "$PWD/$REAL" prebuilt/clang/bin
           echo "$PWD/prebuilt/clang/bin" >> "$GITHUB_PATH"
           export PATH="$PWD/prebuilt/clang/bin:$PATH"
           clang --version
@@ -54,10 +58,13 @@ jobs:
       - name: Add cached clang to PATH
         if: steps.clang-cache.outputs.cache-hit == 'true'
         run: |
-          CLANG_BIN="$(find prebuilt/clang -type f -name clang -path '*/bin/*' | head -n1 | xargs dirname)"
-          echo "Discovered clang bin: $CLANG_BIN"
-          mkdir -p prebuilt/clang/bin
-          ln -sf "$CLANG_BIN/"* prebuilt/clang/bin/ 2>/dev/null || true
+          REAL="$(find prebuilt/clang -type f -name clang.real -printf '%h\n' | head -n1)"
+          if [ -z "$REAL" ]; then
+            REAL="$(find prebuilt/clang -type f -name clang -path '*/bin/*' -printf '%h\n' | head -n1)"
+          fi
+          echo "Discovered clang bin: $REAL"
+          rm -rf prebuilt/clang/bin
+          ln -sfn "$PWD/$REAL" prebuilt/clang/bin
           echo "$PWD/prebuilt/clang/bin" >> "$GITHUB_PATH"
 
       - name: Generate .config
