@@ -25,7 +25,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt update
-          sudo apt install -y bc bison flex libssl-dev libelf-dev libncurses-dev make git zip cpio python3 perl gcc-aarch64-linux-gnu
+          sudo apt install -y bc bison flex libssl-dev libelf-dev libncurses-dev make git zip cpio python3 perl gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu
 
       - name: Relax clang-incompatible Werror flags in Makefile
         run: |
@@ -100,32 +100,39 @@ jobs:
       - name: Diagnose tracepoint entities
         run: |
           export PATH="$PWD/prebuilt/clang/bin:$PATH"
+          NM=nm
+          command -v aarch64-linux-gnu-nm >/dev/null 2>&1 && NM=aarch64-linux-gnu-nm
+          echo "=== nm tool: $NM ==="
+          echo "=== autoconf.h tracepoint/tracing config ==="
+          grep -E 'CONFIG_(TRACEPOINTS|TRACING|FTRACE|FUNCTION_TRACER|PERF_EVENTS|CFG80211|REGULATOR)=?' include/generated/autoconf.h || true
           echo "=== V=1 regmap.o command line ==="
           make V=1 ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- KCFLAGS="${KCFLAGS}" drivers/base/regmap/regmap.o 2>&1 | tee /tmp/regmap_build.log | grep -E "clang.*regmap\.o|NOTRACE|autoconf|flto|error:" | tail -n 20
           echo "=== regmap.o TU defines (NOTRACE / autoconf / flto) ==="
           grep -E '\-DNOTRACE|autoconf\.h|flto' /tmp/regmap_build.log | head -n 5 || true
           for o in drivers/base/regmap/regmap.o net/wireless/trace.o drivers/clk/qcom/clk-debug.o drivers/usb/dwc3/trace.o drivers/usb/gadget/udc/trace.o; do
             echo "=== nm --defined-only $o ==="
-            nm --defined-only "$o" 2>/dev/null | grep '__tracepoint' || echo "(none)"
+            "$NM" --defined-only "$o" 2>/dev/null | grep '__tracepoint' || echo "(none)"
             echo "=== nm -u $o ==="
-            nm -u "$o" 2>/dev/null | grep '__tracepoint' | head -n 10 || echo "(none)"
+            "$NM" -u "$o" 2>/dev/null | grep '__tracepoint' | head -n 10 || echo "(none)"
           done
 
       - name: Build Image.gz-dtb / dtbs / modules
         run: |
           export PATH="$PWD/prebuilt/clang/bin:$PATH"
+          NM=nm
+          command -v aarch64-linux-gnu-nm >/dev/null 2>&1 && NM=aarch64-linux-gnu-nm
           set +e
           make ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- KCFLAGS="${KCFLAGS}" KBUILD_LDFLAGS="${LINKFLAGS}" LDFLAGS_vmlinux="${LINKFLAGS}" -j"$(nproc)" Image.gz-dtb dtbs modules
           BUILD_RC=$?
           echo "=== build exit: $BUILD_RC ==="
           echo "=== tracepoint symbols count in built-in.a ==="
-          nm built-in.a 2>/dev/null | grep -c '__tracepoint' || true
+          "$NM" built-in.a 2>/dev/null | grep -c '__tracepoint' || true
           echo "=== regmap.o tracepoint symbols ==="
-          nm drivers/base/regmap/regmap.o 2>/dev/null | grep '__tracepoint' | head -n 20 || true
+          "$NM" drivers/base/regmap/regmap.o 2>/dev/null | grep '__tracepoint' | head -n 20 || true
           echo "=== wireless trace.o tracepoint symbols ==="
-          nm net/wireless/trace.o 2>/dev/null | grep '__tracepoint' | head -n 20 || true
+          "$NM" net/wireless/trace.o 2>/dev/null | grep '__tracepoint' | head -n 20 || true
           echo "=== undefined tracepoint refs remaining ==="
-          nm -u built-in.a 2>/dev/null | grep '__tracepoint' | head -n 20 || true
+          "$NM" -u built-in.a 2>/dev/null | grep '__tracepoint' | head -n 20 || true
           exit $BUILD_RC
 
       - name: Install modules into output
