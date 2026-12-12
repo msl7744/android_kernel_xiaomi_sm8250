@@ -84,6 +84,10 @@ jobs:
           scripts/kconfig/merge_config.sh -m .config ${FRAGMENTS}
           scripts/config --disable CC_WERROR || true
           scripts/config --disable WERROR || true
+          scripts/config --disable LTO_CLANG || true
+          scripts/config --disable THINLTO || true
+          scripts/config --disable CFI_CLANG || true
+          scripts/config --disable CFI_CLANG_THIN || true
           scripts/config --enable TRACING || true
           scripts/config --enable FTRACE || true
           scripts/config --enable FUNCTION_TRACER || true
@@ -97,7 +101,9 @@ jobs:
         run: |
           export PATH="$PWD/prebuilt/clang/bin:$PATH"
           echo "=== V=1 regmap.o command line ==="
-          make V=1 ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- KCFLAGS="${KCFLAGS}" drivers/base/regmap/regmap.o 2>&1 | grep -E "clang|regmap\.o" | tail -n 5
+          make V=1 ARCH=arm64 CC=clang CROSS_COMPILE=aarch64-linux-gnu- CLANG_TRIPLE=aarch64-linux-gnu- KCFLAGS="${KCFLAGS}" drivers/base/regmap/regmap.o 2>&1 | tee /tmp/regmap_build.log | grep -E "clang.*regmap\.o|NOTRACE|autoconf|flto|error:" | tail -n 20
+          echo "=== regmap.o TU defines (NOTRACE / autoconf / flto) ==="
+          grep -E '\-DNOTRACE|autoconf\.h|flto' /tmp/regmap_build.log | head -n 5 || true
           for o in drivers/base/regmap/regmap.o net/wireless/trace.o drivers/clk/qcom/clk-debug.o drivers/usb/dwc3/trace.o drivers/usb/gadget/udc/trace.o; do
             echo "=== nm --defined-only $o ==="
             nm --defined-only "$o" 2>/dev/null | grep '__tracepoint' || echo "(none)"
